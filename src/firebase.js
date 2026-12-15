@@ -48,7 +48,7 @@ export const realtimeDb = app && databaseURL ? getDatabase(app, databaseURL) : n
 export const storage = app ? getStorage(app) : null;
 
 // Analytics はブラウザ環境で利用可能な場合だけ初期化します。
-export const analytics = app
+export const analyticsPromise = app
   ? isSupported()
       .then((supported) => (supported ? getAnalytics(app) : null))
       .catch(() => null)
