@@ -4,7 +4,7 @@
 
 ## 必要なもの
 
-- Node.js 20 以上
+- Node.js 20.19 以上（または 22.12 以上）
 - npm
 - Firebase プロジェクト（Firebase連携を使う場合）
 
