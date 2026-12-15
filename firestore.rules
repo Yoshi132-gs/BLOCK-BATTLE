@@ -23,7 +23,7 @@ service cloud.firestore {
         ])
         && request.resource.data.uid == uid
         && request.resource.data.username is string
-        && request.resource.data.username.matches('^@[a-z0-9_]{3,16}
+        && request.resource.data.username.matches('^@[a-z0-9_]{3,16}$')
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 24
         && request.resource.data.createdAt == request.time
