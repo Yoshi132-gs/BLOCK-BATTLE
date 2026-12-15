@@ -1,0 +1,148 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // 公開プロフィール。公開してよい表示項目だけを保存する。
+    match /publicProfiles/{uid} {
+      allow read: if true;
+
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'avatarPath', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'username', 'displayName', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-z0-9_]{3,16}$')
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'avatarPath', 'updatedAt'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // 個人設定。公開プロフィールと分離し、本人だけが読める。
+    match /users/{uid} {
+      allow read: if owns(uid);
+
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'settings', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'settings', 'createdAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.settings is map
+        && request.resource.data.settings.keys().hasOnly([
+          'sensitivity', 'masterVolume', 'musicVolume', 'graphicsQuality'
+        ])
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'settings', 'updatedAt'
+        ])
+        && request.resource.data.settings is map
+        && request.resource.data.settings.keys().hasOnly([
+          'sensitivity', 'masterVolume', 'musicVolume', 'graphicsQuality'
+        ])
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // 申請者は申請を作成でき、送信者と受信者だけが読める。
+    // 承認・拒否に伴うフレンド一覧の作成はサーバー側で行う。
+    match /friendRequests/{requestId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'senderUid', 'recipientUid', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'senderUid', 'recipientUid', 'status', 'createdAt'
+        ])
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if signedIn()
+        && (resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid);
+
+      allow update: if signedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['accepted', 'rejected'];
+
+      allow delete: if false;
+    }
+
+    // フレンド関係は Cloud Functions 等のサーバーだけが変更する。
+    match /friends/{uid}/list/{friendUid} {
+      allow read: if owns(uid);
+      allow write: if false;
+    }
+
+    // サーバーが確定した戦績・ランキング。クライアントからの改ざんを防ぐ。
+    match /matchHistory/{uid}/matches/{matchId} {
+      allow read: if owns(uid);
+      allow write: if false;
+    }
+
+    match /publicStats/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /leaderboards/{boardId}/entries/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 試合状態はサーバー管理。認証済みユーザーは試合情報を読める。
+    match /matches/{matchId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // チャットは短いテキストのみ。表示名などは公開プロフィールから取得する。
+    match /chatRooms/{roomId}/messages/{messageId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'text', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 上記以外のパスはすべて拒否。
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
