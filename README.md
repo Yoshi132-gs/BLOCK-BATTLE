@@ -11,10 +11,12 @@
 ## ローカルで起動
 
 ```bash
+cp .env.example .env.local
+cp .firebaserc.example .firebaserc
 npm install
 ```
 
-`.env.example` を `.env.local` にコピーしてから開発サーバーを起動します。
+`.env.example` を `.env.local` に、`.firebaserc.example` を `.firebaserc` にコピーしてから開発サーバーを起動します。
 
 ```bash
 npm run dev
